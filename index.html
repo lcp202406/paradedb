@@ -1,0 +1,1743 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PostgREST 笔记管理系统 - 增强搜索功能</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #4361ee;
+            --secondary: #3a0ca3;
+            --success: #4cc9f0;
+            --danger: #f72585;
+            --warning: #f8961e;
+            --light: #f8f9fa;
+            --dark: #212529;
+            --gray: #6c757d;
+            --border: #dee2e6;
+            --highlight: #ff5252;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background-color: #f5f7fb;
+            color: var(--dark);
+            line-height: 1.6;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        header {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: white;
+            padding: 2rem 0;
+            text-align: center;
+            margin-bottom: 2rem;
+            border-radius: 0 0 10px 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        
+        header h1 {
+            margin-bottom: 0.5rem;
+            font-size: 2.5rem;
+        }
+        
+        header p {
+            opacity: 0.9;
+            font-size: 1.1rem;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        
+        .card-title {
+            font-size: 1.5rem;
+            margin-bottom: 1.5rem;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .form-group {
+            margin-bottom: 1.2rem;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+        }
+        
+        input, textarea, select {
+            width: 100%;
+            padding: 0.75rem;
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            font-size: 1rem;
+        }
+        
+        textarea {
+            min-height: 120px;
+            resize: vertical;
+        }
+        
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(67, 97, 238, 0.2);
+        }
+        
+        .btn {
+            display: inline-block;
+            padding: 0.75rem 1.5rem;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+        
+        .btn:hover {
+            background-color: var(--secondary);
+            transform: translateY(-2px);
+        }
+        
+        .btn-danger {
+            background-color: var(--danger);
+        }
+        
+        .btn-danger:hover {
+            background-color: #d1146a;
+        }
+        
+        .btn-success {
+            background-color: var(--success);
+        }
+        
+        .btn-success:hover {
+            background-color: #3ab3d6;
+        }
+        
+        .btn-warning {
+            background-color: var(--warning);
+        }
+        
+        .btn-warning:hover {
+            background-color: #e4850c;
+        }
+        
+        .btn-outline {
+            background-color: transparent;
+            border: 1px solid var(--primary);
+            color: var(--primary);
+        }
+        
+        .btn-outline:hover {
+            background-color: var(--primary);
+            color: white;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+        }
+        
+        th, td {
+            padding: 1rem;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        th {
+            background-color: #f1f5fd;
+            font-weight: 600;
+        }
+        
+        tr:hover {
+            background-color: #f8faff;
+        }
+        
+        .actions {
+            display: flex;
+            gap: 0.5rem;
+        }
+        
+        .action-btn {
+            padding: 0.5rem;
+            border-radius: 5px;
+            cursor: pointer;
+            border: none;
+            color: white;
+        }
+        
+        .edit-btn {
+            background-color: var(--success);
+        }
+        
+        .delete-btn {
+            background-color: var(--danger);
+        }
+        
+        .view-btn {
+            background-color: var(--primary);
+        }
+        
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 1s ease-in-out infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .alert {
+            padding: 1rem;
+            border-radius: 5px;
+            margin-bottom: 1rem;
+        }
+        
+        .alert-success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .alert-error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem;
+            border-radius: 5px;
+            font-size: 0.9rem;
+            margin-top: 1rem;
+        }
+        
+        .status-online {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        
+        .status-offline {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        
+        .search-container {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 1.5rem;
+        }
+        
+        .search-input {
+            flex: 1;
+        }
+        
+        .note-content {
+            white-space: pre-wrap;
+            line-height: 1.6;
+        }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .modal-content {
+            background-color: white;
+            padding: 2rem;
+            border-radius: 10px;
+            width: 90%;
+            max-width: 600px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        
+        .close-btn {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--gray);
+        }
+        
+        .note-meta {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 1rem;
+            color: var(--gray);
+            font-size: 0.9rem;
+        }
+        
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-top: 2rem;
+            gap: 0.5rem;
+        }
+        
+        .page-info {
+            margin: 0 1rem;
+            font-size: 0.9rem;
+            color: var(--gray);
+        }
+        
+        .page-btn {
+            min-width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 0.5rem;
+        }
+        
+        .page-input {
+            width: 60px;
+            text-align: center;
+            margin: 0 0.5rem;
+        }
+        
+        .page-size-selector {
+            display: flex;
+            align-items: center;
+            margin-left: 1rem;
+            gap: 0.5rem;
+        }
+        
+        .search-results-info {
+            background-color: #e9ecef;
+            padding: 0.75rem 1rem;
+            border-radius: 5px;
+            margin-bottom: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .highlight {
+            background-color: rgba(255, 82, 82, 0.2);
+            color: var(--highlight);
+            font-weight: 600;
+            padding: 0 2px;
+            border-radius: 2px;
+            animation: highlightPulse 0.3s ease-in-out;
+        }
+        
+        @keyframes highlightPulse {
+            0% { background-color: rgba(255, 82, 82, 0.4); }
+            100% { background-color: rgba(255, 82, 82, 0.2); }
+        }
+        
+        /* PostgREST搜索增强样式 */
+        .search-enhanced {
+            position: relative;
+        }
+        
+        .search-enhanced::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(90deg, transparent 0%, rgba(67, 97, 238, 0.1) 50%, transparent 100%);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        
+        .search-enhanced:hover::before {
+            opacity: 1;
+        }
+        
+        @media (max-width: 768px) {
+            .container {
+                padding: 10px;
+            }
+            
+            th, td {
+                padding: 0.5rem;
+            }
+            
+            .actions {
+                flex-direction: column;
+            }
+            
+            .search-container {
+                flex-direction: column;
+            }
+            
+            .pagination {
+                flex-wrap: wrap;
+            }
+            
+            .search-results-info {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 0.5rem;
+            }
+        }
+    </style>
+    </head>
+    <body>
+    <header>
+        <div class="container">
+            <h1><i class="fas fa-sticky-note"></i> PostgREST 笔记管理系统</h1>
+            <p>基于 PostgREST 的前端实现示例 - 增强搜索功能</p>
+        </div>
+    </header>
+    
+    <div class="container">
+        <div class="card">
+            <h2 class="card-title"><i class="fas fa-plus-circle"></i> 添加新笔记</h2>
+            <div id="message"></div>
+            <form id="noteForm">
+                <div class="form-group">
+                    <label for="title">标题</label>
+                    <input type="text" id="title" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="content">内容</label>
+                    <textarea id="content" required></textarea>
+                </div>
+                
+                <button type="submit" class="btn" id="submitBtn">添加笔记</button>
+            </form>
+        </div>
+        
+        <div class="card">
+            <h2 class="card-title"><i class="fas fa-search"></i> 搜索笔记</h2>
+            <div class="search-container">
+                <input type="text" id="searchInput" class="search-input" placeholder="输入关键词搜索标题和内容...">
+                <button class="btn btn-success" id="searchBtn">搜索</button>
+                <button class="btn btn-warning" id="resetBtn">重置</button>
+            </div>
+            <div id="searchStatus" class="status" style="display: none;">
+                <i class="fas fa-search"></i>
+                <span>搜索状态信息...</span>
+            </div>
+            <div id="searchHelp" class="alert alert-success">
+                <i class="fas fa-info-circle"></i> 提示：搜索功能优先使用 RPC 端点 /rpc/search_content_title
+                <br><small>支持标题和内容模糊搜索，至少输入2个字符开始搜索</small>
+                <br><small>备选方案：PostgREST过滤查询 → 简单搜索</small>
+                <br>
+                <button class="btn btn-outline" onclick="testSearch()" style="margin-top: 5px;">测试RPC搜索功能</button>
+                <button class="btn btn-outline" onclick="testRPCDirect()" style="margin-top: 5px; margin-left: 5px;">直接测试RPC端点</button>
+                <button class="btn btn-outline" onclick="testPagination()" style="margin-top: 5px; margin-left: 5px;">测试分页状态</button>
+                <button class="btn btn-outline" onclick="testAPIHeaders()" style="margin-top: 5px; margin-left: 5px;">测试API响应头</button>
+                <button class="btn btn-outline" onclick="clearCacheAndReload()" style="margin-top: 5px; margin-left: 5px;">清除缓存重新加载</button>
+            </div>
+        </div>
+        
+        <div class="card">
+            <h2 class="card-title"><i class="fas fa-notes"></i> 笔记列表</h2>
+            <div class="status" id="apiStatus">
+                <i class="fas fa-circle-notch"></i>
+                <span>检查 API 连接状态...</span>
+            </div>
+            
+            <!-- 搜索结果信息 -->
+            <div id="searchResultsInfo" class="search-results-info" style="display: none;">
+                <div id="resultsCount">找到 0 条匹配的笔记</div>
+                <div id="currentView">显示 0-0 条</div>
+            </div>
+            
+            <div id="loading" class="status">
+                <div class="loading"></div>
+                <span>正在加载笔记数据...</span>
+            </div>
+            <table id="notesTable" style="display: none;">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>标题</th>
+                        <th>内容预览</th>
+                        <th>创建时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="notesList">
+                    <!-- 笔记数据将在这里动态加载 -->
+                </tbody>
+            </table>
+            
+            <!-- 分页控件 -->
+            <div class="pagination" id="pagination" style="display: none;">
+                <button class="btn btn-outline page-btn" id="firstPage">首页</button>
+                <button class="btn btn-outline page-btn" id="prevPage">上一页</button>
+                
+                <span class="page-info" id="pageInfo">第 1 页 / 共 1 页</span>
+                
+                <button class="btn btn-outline page-btn" id="nextPage">下一页</button>
+                <button class="btn btn-outline page-btn" id="lastPage">尾页</button>
+                
+                <div class="page-size-selector">
+                    <span>每页显示:</span>
+                    <select id="pageSize">
+                        <option value="5">5</option>
+                        <option value="10" selected>10</option>
+                        <option value="20">20</option>
+                        <option value="50">50</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <span>跳转到:</span>
+                    <input type="number" id="pageJump" class="page-input" min="1" value="1">
+                    <button class="btn btn-outline page-btn" id="jumpBtn">跳转</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 查看笔记模态框 -->
+    <div class="modal" id="viewModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle"></h3>
+                <button class="close-btn" id="closeModal">&times;</button>
+            </div>
+            <div class="note-meta">
+                <span id="modalId"></span>
+                <span id="modalDate"></span>
+            </div>
+            <div class="note-content" id="modalContent"></div>
+        </div>
+    </div>
+
+    <script>
+        // PostgREST API 配置 - 使用编码保护真实地址
+        const API_BASE_URL = atob('aHR0cDovLzQ3LjEwOS4xNDQuMTc1OjMwMDA='); // 编码后的API地址
+        const API_TABLE = 'notes'; // 表名
+        
+        // 性能优化配置
+        const DEBOUNCE_DELAY = 300; // 搜索防抖延迟
+        const CACHE_DURATION = 30000; // 缓存30秒
+        const MAX_RETRIES = 3; // 最大重试次数
+        
+        // 分页状态
+        let paginationState = {
+            currentPage: 1,
+            pageSize: 10,
+            totalCount: 0,
+            totalPages: 1,
+            isSearching: false,
+            searchKeyword: '',
+            allSearchResults: [] // 存储所有搜索结果用于分页和高亮
+        };
+        
+        // 缓存和性能优化
+        let cache = new Map();
+        let searchTimeout = null;
+        let isLoading = false;
+        
+        // 防抖函数
+        function debounce(func, wait) {
+            let timeout;
+            return function executedFunction(...args) {
+                const later = () => {
+                    clearTimeout(timeout);
+                    func(...args);
+                };
+                clearTimeout(timeout);
+                timeout = setTimeout(later, wait);
+            };
+        }
+        
+        // 带重试的fetch请求
+        async function fetchWithRetry(url, options = {}, retries = MAX_RETRIES) {
+            try {
+                const response = await fetch(url, options);
+                if (!response.ok && retries > 0) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                return response;
+            } catch (error) {
+                if (retries > 0) {
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                    return fetchWithRetry(url, options, retries - 1);
+                }
+                throw error;
+            }
+        }
+        
+        // 缓存管理
+        function getCacheKey(url) {
+            return url.split('?')[0] + '_' + btoa(url.split('?')[1] || '');
+        }
+        
+        function getCachedData(key) {
+            const cached = cache.get(key);
+            if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
+                return cached.data;
+            }
+            cache.delete(key);
+            return null;
+        }
+        
+        function setCachedData(key, data) {
+            cache.set(key, {
+                data: data,
+                timestamp: Date.now()
+            });
+        }
+        
+        document.addEventListener('DOMContentLoaded', function() {
+            const noteForm = document.getElementById('noteForm');
+            const notesList = document.getElementById('notesList');
+            const notesTable = document.getElementById('notesTable');
+            const loadingIndicator = document.getElementById('loading');
+            const messageDiv = document.getElementById('message');
+            const apiStatus = document.getElementById('apiStatus');
+            const searchInput = document.getElementById('searchInput');
+            const searchBtn = document.getElementById('searchBtn');
+            const resetBtn = document.getElementById('resetBtn');
+            const viewModal = document.getElementById('viewModal');
+            const closeModal = document.getElementById('closeModal');
+            const modalTitle = document.getElementById('modalTitle');
+            const modalId = document.getElementById('modalId');
+            const modalDate = document.getElementById('modalDate');
+            const modalContent = document.getElementById('modalContent');
+            const pagination = document.getElementById('pagination');
+            const searchHelp = document.getElementById('searchHelp');
+            const searchResultsInfo = document.getElementById('searchResultsInfo');
+            const resultsCount = document.getElementById('resultsCount');
+            const currentView = document.getElementById('currentView');
+            const searchStatus = document.getElementById('searchStatus');
+            
+            // 分页控件
+            const firstPageBtn = document.getElementById('firstPage');
+            const prevPageBtn = document.getElementById('prevPage');
+            const nextPageBtn = document.getElementById('nextPage');
+            const lastPageBtn = document.getElementById('lastPage');
+            const pageInfo = document.getElementById('pageInfo');
+            const pageSizeSelect = document.getElementById('pageSize');
+            const pageJumpInput = document.getElementById('pageJump');
+            const jumpBtn = document.getElementById('jumpBtn');
+            
+            // 初始化分页状态
+            function initializePagination() {
+                paginationState.currentPage = 1;
+                paginationState.pageSize = 10;
+                paginationState.totalCount = 0;
+                paginationState.totalPages = 1;
+                paginationState.isSearching = false;
+                paginationState.searchKeyword = '';
+                paginationState.allSearchResults = [];
+                
+                console.log('分页状态初始化完成');
+            }
+            
+            // 测试RPC搜索功能
+            window.testSearch = function() {
+                console.log('=== 开始测试RPC搜索功能 ===');
+                console.log('当前分页状态:', paginationState);
+                console.log('API地址:', API_BASE_URL);
+                console.log('表名:', API_TABLE);
+                console.log('RPC端点:', `${API_BASE_URL}/rpc/search_content_title`);
+                
+                // 测试RPC搜索
+                const testKeyword = '测试';
+                console.log('测试关键词:', testKeyword);
+                
+                // 直接调用RPC搜索函数
+                searchNotes(testKeyword);
+            };
+            
+            // 直接测试RPC端点
+            window.testRPCDirect = function() {
+                console.log('=== 直接测试RPC端点 ===');
+                const rpcUrl = `${API_BASE_URL}/rpc/search_content_title`;
+                const testKeyword = '测试';
+                
+                console.log('RPC URL:', rpcUrl);
+                console.log('测试数据:', { keyword: testKeyword });
+                
+                fetch(rpcUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ keyword: testKeyword })
+                })
+                .then(response => {
+                    console.log('RPC响应状态:', response.status);
+                    console.log('RPC响应头:', response.headers);
+                    return response.json();
+                })
+                .then(data => {
+                    console.log('RPC返回数据:', data);
+                    console.log('数据条数:', data.length);
+                    if (data.length > 0) {
+                        console.log('第一条记录:', data[0]);
+                    }
+                })
+                .catch(error => {
+                    console.error('RPC测试错误:', error);
+                });
+            };
+            
+            // 测试分页状态
+            window.testPagination = function() {
+                console.log('=== 测试分页状态 ===');
+                console.log('当前分页状态:', paginationState);
+                console.log('分页UI元素:', {
+                    pageInfo: pageInfo.textContent,
+                    pageJumpInput: pageJumpInput.value,
+                    pageJumpInputMax: pageJumpInput.max
+                });
+                
+                // 强制刷新分页UI
+                updatePaginationUI();
+                
+                console.log('刷新后分页状态:', paginationState);
+                console.log('刷新后分页UI:', {
+                    pageInfo: pageInfo.textContent,
+                    pageJumpInput: pageJumpInput.value,
+                    pageJumpInputMax: pageJumpInput.max
+                });
+            };
+            
+            // 清除缓存并重新加载
+            window.clearCacheAndReload = function() {
+                console.log('=== 清除缓存并重新加载 ===');
+                cache.clear();
+                console.log('缓存已清除');
+                loadNotes();
+            };
+            
+            // 测试API响应头信息
+            window.testAPIHeaders = function() {
+                console.log('=== 测试API响应头信息 ===');
+                const testUrl = `${API_BASE_URL}/${API_TABLE}?select=*&order=id.asc&limit=10&offset=0`;
+                console.log('测试URL:', testUrl);
+                
+                fetch(testUrl, {
+                    headers: {
+                        'Range': '0-9',
+                        'Prefer': 'count=exact'
+                    }
+                })
+                .then(response => {
+                    console.log('响应状态:', response.status);
+                    console.log('响应头信息:');
+                    for (let [key, value] of response.headers.entries()) {
+                        console.log(`  ${key}: ${value}`);
+                    }
+                    
+                    const contentRange = response.headers.get('Content-Range');
+                    console.log('Content-Range:', contentRange);
+                    
+                    if (contentRange) {
+                        const parts = contentRange.split('/');
+                        if (parts.length === 2) {
+                            const parsedTotal = parseInt(parts[1]);
+                            console.log('解析的总数:', parsedTotal);
+                        }
+                    }
+                    
+                    return response.json();
+                })
+                .then(data => {
+                    console.log('返回数据:', data.length, '条记录');
+                    console.log('第一条记录:', data[0]);
+                })
+                .catch(error => {
+                    console.error('测试失败:', error);
+                });
+            };
+            
+            // 检查API连接状态
+            checkApiStatus();
+            
+            // 初始化分页
+            initializePagination();
+            
+            // 加载笔记列表
+            loadNotes();
+            
+            // 表单提交事件
+            noteForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                addNote();
+            });
+            
+            // 防抖搜索函数
+            const debouncedSearch = debounce(function(keyword) {
+                if (keyword && keyword.length >= 2) {
+                    paginationState.isSearching = true;
+                    paginationState.searchKeyword = keyword;
+                    paginationState.currentPage = 1;
+                    searchNotes(keyword);
+                } else if (keyword.length === 0) {
+                    resetSearch();
+                }
+            }, DEBOUNCE_DELAY);
+            
+            // 搜索按钮事件
+            searchBtn.addEventListener('click', function() {
+                const keyword = searchInput.value.trim();
+                debouncedSearch(keyword);
+            });
+            
+            // 搜索输入框内按下回车触发搜索/重置
+            searchInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const keyword = searchInput.value.trim();
+                    debouncedSearch(keyword);
+                }
+            });
+            
+            // 实时搜索（输入时防抖）
+            searchInput.addEventListener('input', function() {
+                const keyword = searchInput.value.trim();
+                if (keyword.length >= 2) { // 至少2个字符才开始搜索
+                    debouncedSearch(keyword);
+                } else if (keyword.length === 0) {
+                    resetSearch();
+                }
+            });
+            
+            // 重置按钮事件
+            resetBtn.addEventListener('click', function() {
+                resetSearch();
+            });
+            
+            // 关闭模态框事件
+            closeModal.addEventListener('click', function() {
+                viewModal.style.display = 'none';
+            });
+            
+            // 点击模态框外部关闭
+            window.addEventListener('click', function(e) {
+                if (e.target === viewModal) {
+                    viewModal.style.display = 'none';
+                }
+            });
+            
+            // 分页事件
+            firstPageBtn.addEventListener('click', function() {
+                goToPage(1);
+            });
+            
+            prevPageBtn.addEventListener('click', function() {
+                goToPage(paginationState.currentPage - 1);
+            });
+            
+            nextPageBtn.addEventListener('click', function() {
+                goToPage(paginationState.currentPage + 1);
+            });
+            
+            lastPageBtn.addEventListener('click', function() {
+                goToPage(paginationState.totalPages);
+            });
+            
+            pageSizeSelect.addEventListener('change', function() {
+                paginationState.pageSize = parseInt(this.value);
+                paginationState.currentPage = 1;
+                if (paginationState.isSearching) {
+                    // 使用已存储的搜索结果重新分页
+                    applyPaginationToSearchResults();
+                } else {
+                    loadNotes();
+                }
+            });
+            
+            jumpBtn.addEventListener('click', function() {
+                const page = parseInt(pageJumpInput.value);
+                if (page >= 1 && page <= paginationState.totalPages) {
+                    goToPage(page);
+                }
+            });
+            
+            // 检查API状态（带缓存）
+            function checkApiStatus() {
+                const cacheKey = getCacheKey(`${API_BASE_URL}_status`);
+                const cached = getCachedData(cacheKey);
+                
+                if (cached) {
+                    apiStatus.innerHTML = cached.html;
+                    apiStatus.className = cached.className;
+                    return;
+                }
+                
+                fetchWithRetry(`${API_BASE_URL}`)
+                    .then(response => {
+                        const result = {
+                            html: '<i class="fas fa-check-circle"></i> <span>API 连接正常</span>',
+                            className: 'status status-online'
+                        };
+                        apiStatus.innerHTML = result.html;
+                        apiStatus.className = result.className;
+                        setCachedData(cacheKey, result);
+                    })
+                    .catch(error => {
+                        const result = {
+                            html: '<i class="fas fa-exclamation-circle"></i> <span>API 连接失败: ' + error.message + '</span>',
+                            className: 'status status-offline'
+                        };
+                        apiStatus.innerHTML = result.html;
+                        apiStatus.className = result.className;
+                        setCachedData(cacheKey, result);
+                    });
+            }
+            
+            // 获取总记录数并渲染（当没有Content-Range时使用）
+            function getTotalCountAndRender(currentNotes) {
+                console.log('尝试获取总记录数...');
+                
+                // 使用 Range+Prefer 方式获取 Content-Range 总数（仅取1条数据即可）
+                const offset = 0;
+                const limit = 1;
+                const countUrl = `${API_BASE_URL}/${API_TABLE}?select=id&order=id.asc&limit=${limit}&offset=${offset}`;
+                
+                return fetchWithRetry(countUrl, {
+                    headers: {
+                        'Range': `${offset}-${offset + limit - 1}`,
+                        'Prefer': 'count=exact'
+                    }
+                })
+                .then(response => {
+                    const contentRange = response.headers.get('Content-Range');
+                    if (contentRange) {
+                        const parts = contentRange.split('/');
+                        if (parts.length === 2) {
+                            const parsedTotal = parseInt(parts[1]);
+                            if (!isNaN(parsedTotal)) {
+                                paginationState.totalCount = parsedTotal;
+                                paginationState.totalPages = Math.max(1, Math.ceil(parsedTotal / paginationState.pageSize));
+                            }
+                        }
+                    } else {
+                        // 降级处理：使用当前页数据量
+                        paginationState.totalCount = currentNotes.length;
+                        paginationState.totalPages = 1;
+                    }
+                    
+                    renderNotes(currentNotes);
+                    updatePaginationUI();
+                    loadingIndicator.style.display = 'none';
+                    notesTable.style.display = 'table';
+                    pagination.style.display = 'flex';
+                })
+                .catch(error => {
+                    console.error('获取总记录数失败:', error);
+                    // 降级处理：使用当前页数据量
+                    paginationState.totalCount = currentNotes.length;
+                    paginationState.totalPages = 1;
+                    
+                    renderNotes(currentNotes);
+                    updatePaginationUI();
+                    loadingIndicator.style.display = 'none';
+                    notesTable.style.display = 'table';
+                    pagination.style.display = 'flex';
+                });
+            }
+            
+            // 加载笔记列表（使用PostgREST内置分页）
+            function loadNotes() {
+                if (isLoading) return;
+                
+                const offset = (paginationState.currentPage - 1) * paginationState.pageSize;
+                const limit = paginationState.pageSize;
+                
+                // 使用PostgREST的Range分页，自动返回Content-Range头
+                const dataUrl = `${API_BASE_URL}/${API_TABLE}?select=*&order=id.asc&limit=${limit}&offset=${offset}`;
+                
+                // 检查缓存
+                const dataCacheKey = getCacheKey(dataUrl);
+                const cachedData = getCachedData(dataCacheKey);
+                
+                if (cachedData) {
+                    console.log('使用缓存数据:', cachedData.notes.length, '条记录');
+                    console.log('缓存头信息:', cachedData.headers);
+                    
+                    // 先更新分页状态，再渲染
+                    updatePaginationFromHeaders(cachedData.headers);
+                    renderNotes(cachedData.notes);
+                    updatePaginationUI();
+                    
+                    loadingIndicator.style.display = 'none';
+                    notesTable.style.display = 'table';
+                    pagination.style.display = 'flex';
+                    return;
+                }
+                
+                isLoading = true;
+                loadingIndicator.style.display = 'flex';
+                notesTable.style.display = 'none';
+                pagination.style.display = 'none';
+                searchResultsInfo.style.display = 'none';
+                
+                fetchWithRetry(dataUrl, {
+                    headers: {
+                        'Range': `${offset}-${offset + limit - 1}`,
+                        'Prefer': 'count=exact'
+                    }
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('获取笔记数据失败');
+                    }
+                    
+                    // 从PostgREST的Content-Range头获取总数
+                    const contentRange = response.headers.get('Content-Range');
+                    const notesData = response.json();
+                    
+                    return Promise.all([notesData, Promise.resolve(contentRange)]);
+                })
+                .then(([notesData, contentRange]) => {
+                    console.log('加载笔记响应 - Content-Range:', contentRange, '当前页数据:', notesData.length);
+                    
+                    // 解析Content-Range: "0-9/100" 格式
+                    let totalCount = 0;
+                    
+                    if (contentRange) {
+                        const parts = contentRange.split('/');
+                        if (parts.length === 2) {
+                            const parsedTotal = parseInt(parts[1]);
+                            if (!isNaN(parsedTotal) && parsedTotal >= 0) {
+                                totalCount = parsedTotal;
+                                console.log('从Content-Range解析总数:', totalCount);
+                            } else {
+                                console.warn('Content-Range解析失败:', contentRange);
+                            }
+                        } else {
+                            console.warn('Content-Range格式错误:', contentRange);
+                        }
+                    } else {
+                        console.warn('没有Content-Range头信息，无法确定总记录数');
+                        // 如果没有Content-Range，尝试获取总数
+                        return getTotalCountAndRender(notesData);
+                    }
+                    
+                    // 更新分页总数与页数
+                    paginationState.totalCount = totalCount;
+                    paginationState.totalPages = Math.max(1, Math.ceil(totalCount / paginationState.pageSize));
+                    
+                    // 缓存数据和头信息
+                    const cacheData = {
+                        notes: notesData,
+                        headers: { 'Content-Range': contentRange }
+                    };
+                    console.log('保存缓存数据:', cacheData);
+                    setCachedData(dataCacheKey, cacheData);
+                    
+                    renderNotes(notesData);
+                    updatePaginationUI();
+                    loadingIndicator.style.display = 'none';
+                    notesTable.style.display = 'table';
+                    pagination.style.display = 'flex';
+                })
+                .catch(error => {
+                    loadingIndicator.innerHTML = '<i class="fas fa-exclamation-triangle"></i> <span>加载失败: ' + error.message + '</span>';
+                })
+                .finally(() => {
+                    isLoading = false;
+                });
+            }
+            
+            // 搜索笔记（优先使用RPC搜索）
+            function searchNotes(keyword) {
+                if (isLoading) return;
+                
+                console.log('开始RPC搜索:', keyword);
+                
+                // 确保搜索状态正确设置
+                paginationState.isSearching = true;
+                paginationState.searchKeyword = keyword;
+                
+                const offset = (paginationState.currentPage - 1) * paginationState.pageSize;
+                const limit = paginationState.pageSize;
+                
+                // 使用RPC搜索
+                const searchUrl = `${API_BASE_URL}/rpc/search_content_title`;
+                const cacheKey = getCacheKey(`${searchUrl}_${keyword}_${offset}_${limit}`);
+                const cached = getCachedData(cacheKey);
+                
+                if (cached) {
+                    console.log('使用RPC缓存数据:', cached.notes.length, '条记录');
+                    renderNotesWithHighlight(cached.notes, keyword);
+                    updatePaginationUI();
+                    showSearchResultsInfo();
+                    return;
+                }
+                
+                isLoading = true;
+                loadingIndicator.style.display = 'flex';
+                notesTable.style.display = 'none';
+                pagination.style.display = 'none';
+                searchResultsInfo.style.display = 'none';
+                searchStatus.style.display = 'flex';
+                searchStatus.innerHTML = '<i class="fas fa-search"></i> <span>正在RPC搜索 "' + keyword + '"...</span>';
+                
+                fetchWithRetry(searchUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ keyword })
+                })
+                .then(response => {
+                    console.log('RPC搜索响应状态:', response.status);
+                    if (!response.ok) {
+                        throw new Error(`RPC搜索失败: ${response.status} ${response.statusText}`);
+                    }
+                    return response.json();
+                })
+                .then(allNotes => {
+                    console.log('RPC搜索返回所有数据:', allNotes.length, '条记录');
+                    
+                    // 手动分页（因为RPC返回所有结果）
+                    const sorted = (allNotes || []).slice().sort((a, b) => (a.id || 0) - (b.id || 0));
+                    const paginatedNotes = sorted.slice(offset, offset + limit);
+                    
+                    const totalCount = sorted.length;
+                    paginationState.totalCount = totalCount;
+                    paginationState.totalPages = Math.max(1, Math.ceil(totalCount / paginationState.pageSize));
+                    
+                    console.log('RPC搜索 - 总数:', totalCount, '页数:', paginationState.totalPages, '当前页数据:', paginatedNotes.length);
+                    
+                    // 缓存分页结果
+                    setCachedData(cacheKey, { notes: paginatedNotes });
+                    
+                    // 渲染高亮结果
+                    renderNotesWithHighlight(paginatedNotes, keyword);
+                    updatePaginationUI();
+                    showSearchResultsInfo();
+                    searchStatus.style.display = 'none';
+                })
+                .catch(error => {
+                    console.error('RPC搜索错误:', error);
+                    searchStatus.innerHTML = '<i class="fas fa-exclamation-triangle"></i> <span>RPC搜索失败: ' + error.message + '</span>';
+                    // 使用PostgREST过滤作为备选方案
+                    fallbackToPostgRESTSearch(keyword);
+                })
+                .finally(() => {
+                    isLoading = false;
+                });
+            }
+            
+            // 从缓存头信息更新分页（PostgREST方式）
+            function updatePaginationFromHeaders(headers) {
+                console.log('更新分页头信息:', headers);
+                
+                if (headers && headers['Content-Range']) {
+                    const contentRange = headers['Content-Range'];
+                    console.log('Content-Range:', contentRange);
+                    
+                    const parts = contentRange.split('/');
+                    if (parts.length === 2) {
+                        const parsedTotal = parseInt(parts[1]);
+                        console.log('解析总数:', parsedTotal);
+                        
+                        if (!isNaN(parsedTotal) && parsedTotal > 0) {
+                            paginationState.totalCount = parsedTotal;
+                            paginationState.totalPages = Math.max(1, Math.ceil(parsedTotal / paginationState.pageSize));
+                            console.log('设置分页状态 - 总数:', paginationState.totalCount, '页数:', paginationState.totalPages);
+                        } else {
+                            console.warn('无效的总数:', parsedTotal);
+                        }
+                    } else {
+                        console.warn('Content-Range格式错误:', contentRange);
+                    }
+                } else {
+                    console.warn('没有Content-Range头信息:', headers);
+                }
+                
+                // 不在这里调用updatePaginationUI，让调用者决定何时更新UI
+                loadingIndicator.style.display = 'none';
+                notesTable.style.display = 'table';
+                pagination.style.display = 'flex';
+            }
+            
+            // 显示搜索结果信息
+            function showSearchResultsInfo() {
+                if (paginationState.isSearching) {
+                    const start = (paginationState.currentPage - 1) * paginationState.pageSize + 1;
+                    const end = Math.min(start + paginationState.pageSize - 1, paginationState.totalCount);
+                    
+                    resultsCount.textContent = `找到 ${paginationState.totalCount} 条匹配的笔记 (关键词: "${paginationState.searchKeyword}")`;
+                    currentView.textContent = `显示 ${start}-${end} 条`;
+                    
+                    searchResultsInfo.style.display = 'flex';
+                }
+            }
+            
+            // PostgREST备选搜索方法（使用过滤查询）
+            function fallbackToPostgRESTSearch(keyword) {
+                console.log('使用PostgREST备选搜索:', keyword);
+                
+                // 确保搜索状态正确设置
+                paginationState.isSearching = true;
+                paginationState.searchKeyword = keyword;
+                
+                const offset = (paginationState.currentPage - 1) * paginationState.pageSize;
+                const limit = paginationState.pageSize;
+                
+                // 使用PostgREST的文本搜索和高亮功能
+                const searchUrl = `${API_BASE_URL}/${API_TABLE}?or=(title.ilike.*${encodeURIComponent(keyword)}*,content.ilike.*${encodeURIComponent(keyword)}*)&order=id.asc&limit=${limit}&offset=${offset}`;
+                console.log('PostgREST搜索URL:', searchUrl);
+                
+                const cacheKey = getCacheKey(`${searchUrl}_${keyword}`);
+                const cached = getCachedData(cacheKey);
+                
+                if (cached) {
+                    console.log('使用PostgREST缓存数据:', cached.notes.length, '条记录');
+                    renderNotesWithHighlight(cached.notes, keyword);
+                    updatePaginationFromHeaders(cached.headers);
+                    showSearchResultsInfo();
+                    showMessage(`使用PostgREST搜索找到 ${cached.notes.length} 条匹配的笔记 (缓存)`, 'success');
+                    return;
+                }
+                
+                fetchWithRetry(searchUrl, {
+                    headers: {
+                        'Range': `${offset}-${offset + limit - 1}`,
+                        'Prefer': 'count=exact'
+                    }
+                })
+                .then(response => {
+                    console.log('PostgREST搜索响应状态:', response.status);
+                    if (!response.ok) {
+                        throw new Error(`PostgREST搜索失败: ${response.status} ${response.statusText}`);
+                    }
+                    
+                    const contentRange = response.headers.get('Content-Range');
+                    console.log('Content-Range:', contentRange);
+                    const notesData = response.json();
+                    
+                    return Promise.all([notesData, Promise.resolve(contentRange)]);
+                })
+                .then(([notesData, contentRange]) => {
+                    console.log('PostgREST搜索到数据:', notesData.length, '条记录');
+                    
+                    // 解析Content-Range获取总数
+                    let totalCount = notesData.length; // 默认值
+                    
+                    if (contentRange) {
+                        const parts = contentRange.split('/');
+                        if (parts.length === 2) {
+                            const parsedTotal = parseInt(parts[1]);
+                            if (!isNaN(parsedTotal) && parsedTotal > 0) {
+                                totalCount = parsedTotal;
+                            }
+                        }
+                    }
+                    
+                    paginationState.totalCount = totalCount;
+                    paginationState.totalPages = Math.max(1, Math.ceil(totalCount / paginationState.pageSize));
+                    
+                    console.log('PostgREST搜索 - Content-Range:', contentRange, '总数:', totalCount, '总页数:', paginationState.totalPages);
+                    
+                    // 缓存搜索结果
+                    setCachedData(cacheKey, {
+                        notes: notesData,
+                        headers: { 'Content-Range': contentRange }
+                    });
+                    
+                    // 使用PostgREST高亮渲染
+                    renderNotesWithHighlight(notesData, keyword);
+                    updatePaginationUI();
+                    showSearchResultsInfo();
+                    showMessage(`使用PostgREST搜索找到 ${totalCount} 条匹配的笔记`, 'success');
+                })
+                .catch(error => {
+                    console.error('PostgREST搜索错误:', error);
+                    // 最后备选：使用简单过滤搜索
+                    fallbackSimpleSearch(keyword);
+                });
+            }
+            
+            // 最后备选：简单过滤搜索
+            function fallbackSimpleSearch(keyword) {
+                console.log('使用简单搜索备用方案:', keyword);
+                
+                // 确保搜索状态正确设置
+                paginationState.isSearching = true;
+                paginationState.searchKeyword = keyword;
+                
+                const offset = (paginationState.currentPage - 1) * paginationState.pageSize;
+                const limit = paginationState.pageSize;
+                
+                const simpleUrl = `${API_BASE_URL}/${API_TABLE}?or=(title.ilike.*${encodeURIComponent(keyword)}*,content.ilike.*${encodeURIComponent(keyword)}*)&order=id.asc&limit=${limit}&offset=${offset}`;
+                console.log('简单搜索URL:', simpleUrl);
+                
+                fetchWithRetry(simpleUrl, {
+                    headers: {
+                        'Range': `${offset}-${offset + limit - 1}`,
+                        'Prefer': 'count=exact'
+                    }
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('简单搜索也失败');
+                    }
+                    const contentRange = response.headers.get('Content-Range');
+                    return Promise.all([response.json(), Promise.resolve(contentRange)]);
+                })
+                .then(([notes, contentRange]) => {
+                    console.log('简单搜索返回数据:', notes.length, '条记录');
+                    
+                    let totalCount = notes.length;
+                    if (contentRange) {
+                        const parts = contentRange.split('/');
+                        if (parts.length === 2) {
+                            const parsedTotal = parseInt(parts[1]);
+                            if (!isNaN(parsedTotal)) {
+                                totalCount = parsedTotal;
+                            }
+                        }
+                    }
+                    
+                    paginationState.totalCount = totalCount;
+                    paginationState.totalPages = Math.max(1, Math.ceil(totalCount / paginationState.pageSize));
+                    
+                    console.log('简单搜索 - 总数:', totalCount, '页数:', paginationState.totalPages);
+                    
+                    renderNotesWithHighlight(notes, keyword);
+                    updatePaginationUI();
+                    showSearchResultsInfo();
+                    showMessage(`使用简单搜索找到 ${totalCount} 条匹配的笔记`, 'success');
+                })
+                .catch(error => {
+                    console.error('简单搜索也失败:', error);
+                    loadingIndicator.innerHTML = '<i class="fas fa-exclamation-triangle"></i> <span>所有搜索方法都失败了: ' + error.message + '</span>';
+                });
+            }
+            
+            // 重置搜索（优化版，清理缓存）
+            function resetSearch() {
+                searchInput.value = '';
+                paginationState.isSearching = false;
+                paginationState.searchKeyword = '';
+                paginationState.currentPage = 1;
+                paginationState.allSearchResults = [];
+                searchResultsInfo.style.display = 'none';
+                searchStatus.style.display = 'none';
+                
+                // 清理搜索相关缓存
+                for (const [key] of cache) {
+                    if (key.includes('search_content_title') || key.includes('backup')) {
+                        cache.delete(key);
+                    }
+                }
+                
+                loadNotes();
+            }
+            
+            // 对搜索结果应用分页（修复版）
+            function applyPaginationToSearchResults() {
+                if (!paginationState.isSearching || !paginationState.searchKeyword) {
+                    console.log('不在搜索状态，跳过分页');
+                    return;
+                }
+                
+                console.log('应用搜索结果分页，关键词:', paginationState.searchKeyword);
+                
+                // 重新执行搜索以获取当前页数据
+                searchNotes(paginationState.searchKeyword);
+            }
+            
+            // 跳转到指定页
+            function goToPage(page) {
+                if (page < 1) page = 1;
+                if (page > paginationState.totalPages) page = paginationState.totalPages;
+                
+                paginationState.currentPage = page;
+                pageJumpInput.value = page;
+                
+                if (paginationState.isSearching) {
+                    applyPaginationToSearchResults();
+                } else {
+                    loadNotes();
+                }
+            }
+            
+            // 更新分页UI
+            function updatePaginationUI() {
+                // 确保数值有效
+                const currentPage = Math.max(1, parseInt(paginationState.currentPage) || 1);
+                const totalPages = Math.max(1, parseInt(paginationState.totalPages) || 1);
+                const totalCount = Math.max(0, parseInt(paginationState.totalCount) || 0);
+                
+                // 更新分页状态
+                paginationState.currentPage = currentPage;
+                paginationState.totalPages = totalPages;
+                paginationState.totalCount = totalCount;
+                
+                pageInfo.textContent = `第 ${currentPage} 页 / 共 ${totalPages} 页 (共 ${totalCount} 条记录)`;
+                pageJumpInput.value = currentPage;
+                pageJumpInput.max = totalPages;
+                
+                // 更新按钮状态
+                firstPageBtn.disabled = currentPage === 1;
+                prevPageBtn.disabled = currentPage === 1;
+                nextPageBtn.disabled = currentPage === totalPages;
+                lastPageBtn.disabled = currentPage === totalPages;
+                
+                console.log('分页状态更新:', { currentPage, totalPages, totalCount });
+            }
+            
+            // PostgREST高亮渲染函数
+            function renderNotesWithHighlight(notes, keyword) {
+                console.log('渲染搜索结果:', notes.length, '条记录，关键词:', keyword);
+                
+                notesList.innerHTML = '';
+                
+                if (!notes || notes.length === 0) {
+                    const message = paginationState.isSearching ? 
+                        "没有找到匹配的笔记" : "没有笔记数据";
+                    notesList.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 20px;">${message}</td></tr>`;
+                    
+                    // 确保UI状态正确
+                    loadingIndicator.style.display = 'none';
+                    notesTable.style.display = 'table';
+                    pagination.style.display = 'flex';
+                    return;
+                }
+                
+                notes.forEach((note, index) => {
+                    console.log(`渲染第${index + 1}条记录:`, note);
+                    
+                    const tr = document.createElement('tr');
+                    // 兼容 create_at / created_at
+                    const createdTs = note.create_at || note.created_at;
+                    const createdDate = createdTs ? new Date(createdTs).toLocaleString() : '-';
+                    
+                    // 使用PostgREST的文本搜索高亮
+                    let highlightedTitle = highlightTextWithPostgREST(note.title || '-', keyword);
+                    let highlightedContent = highlightTextWithPostgREST(note.content || '', keyword);
+                    
+                    // 内容预览（前50个字符）
+                    const contentPreview = highlightedContent.length > 50 ? 
+                        highlightedContent.substring(0, 50) + '...' : highlightedContent;
+                    
+                    tr.innerHTML = `
+                        <td>${note.id || '-'}</td>
+                        <td>${highlightedTitle}</td>
+                        <td>${contentPreview}</td>
+                        <td>${createdDate}</td>
+                        <td class="actions">
+                            <button class="action-btn view-btn" onclick="viewNote(${note.id})"><i class="fas fa-eye"></i></button>
+                            <button class="action-btn edit-btn" onclick="editNote(${note.id})"><i class="fas fa-edit"></i></button>
+                            <button class="action-btn delete-btn" onclick="deleteNote(${note.id})"><i class="fas fa-trash"></i></button>
+                        </td>
+                    `;
+                    notesList.appendChild(tr);
+                });
+                
+                // 确保表格和分页显示
+                loadingIndicator.style.display = 'none';
+                notesTable.style.display = 'table';
+                pagination.style.display = 'flex';
+                
+                console.log('搜索结果渲染完成，显示', notes.length, '条记录');
+            }
+            
+            // PostgREST风格的高亮函数
+            function highlightTextWithPostgREST(text, keyword) {
+                if (!text || !keyword) return text;
+                
+                // 使用更智能的高亮算法
+                const words = keyword.toLowerCase().split(/\s+/);
+                let highlightedText = text;
+                
+                words.forEach(word => {
+                    if (word.length > 1) {
+                        const regex = new RegExp(`(${word.replace(/[.*+?^${}()|[\\]\\]/g, '\\\\$&')})`, 'gi');
+                        highlightedText = highlightedText.replace(regex, '<span class="highlight">$1</span>');
+                    }
+                });
+                
+                return highlightedText;
+            }
+            
+            // 传统高亮函数（保留兼容性）
+            function highlightText(text, keyword) {
+                if (!text || !keyword) return text;
+                
+                const regex = new RegExp(`(${keyword.replace(/[.*+?^${}()|[\\]\\]/g, '\\\\$&')})`, 'gi');
+                return text.replace(regex, '<span class="highlight">$1</span>');
+            }
+            
+            // 渲染笔记列表（兼容 create_at / created_at）
+            function renderNotes(notes) {
+                console.log('渲染笔记列表:', notes.length, '条记录');
+                console.log('当前分页状态:', paginationState);
+                
+                notesList.innerHTML = '';
+                
+                if (notes.length === 0) {
+                    const message = paginationState.isSearching ? 
+                        "没有找到匹配的笔记" : "没有笔记数据";
+                    notesList.innerHTML = `<tr><td colspan="5" style="text-align: center;">${message}</td></tr>`;
+                    return;
+                }
+                
+                notes.forEach(note => {
+                    const tr = document.createElement('tr');
+                    // 兼容 create_at / created_at
+                    const createdTs = note.create_at || note.created_at;
+                    const createdDate = createdTs ? new Date(createdTs).toLocaleString() : '-';
+                    
+                    // 处理标题和内容的高亮
+                    let highlightedTitle = note.title || '-';
+                    let highlightedContent = note.content || '';
+                    
+                    if (paginationState.isSearching && paginationState.searchKeyword) {
+                        highlightedTitle = highlightTextWithPostgREST(highlightedTitle, paginationState.searchKeyword);
+                        highlightedContent = highlightTextWithPostgREST(highlightedContent, paginationState.searchKeyword);
+                    }
+                    
+                    // 内容预览（前50个字符）
+                    const contentPreview = highlightedContent.length > 50 ? 
+                        highlightedContent.substring(0, 50) + '...' : highlightedContent;
+                    
+                    tr.innerHTML = `
+                        <td>${note.id}</td>
+                        <td>${highlightedTitle}</td>
+                        <td>${contentPreview}</td>
+                        <td>${createdDate}</td>
+                        <td class="actions">
+                            <button class="action-btn view-btn" onclick="viewNote(${note.id})"><i class="fas fa-eye"></i></button>
+                            <button class="action-btn edit-btn" onclick="editNote(${note.id})"><i class="fas fa-edit"></i></button>
+                            <button class="action-btn delete-btn" onclick="deleteNote(${note.id})"><i class="fas fa-trash"></i></button>
+                        </td>
+                    `;
+                    notesList.appendChild(tr);
+                });
+                
+                console.log('笔记列表渲染完成，当前分页状态:', paginationState);
+            }
+            
+            // 添加笔记（优化版，清理缓存）
+            function addNote() {
+                const submitBtn = document.getElementById('submitBtn');
+                const originalText = submitBtn.textContent;
+                
+                submitBtn.innerHTML = '<div class="loading"></div> 处理中...';
+                submitBtn.disabled = true;
+                
+                const noteData = {
+                    title: document.getElementById('title').value,
+                    content: document.getElementById('content').value
+                };
+                
+                fetchWithRetry(`${API_BASE_URL}/${API_TABLE}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Prefer': 'return=representation'
+                    },
+                    body: JSON.stringify(noteData)
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('添加笔记失败');
+                    }
+                    return response.json();
+                })
+                .then(() => {
+                    showMessage('笔记添加成功!', 'success');
+                    noteForm.reset();
+                    
+                    // 清理相关缓存
+                    for (const [key] of cache) {
+                        if (key.includes(API_TABLE)) {
+                            cache.delete(key);
+                        }
+                    }
+                    
+                    // 重新加载数据
+                    if (paginationState.isSearching) {
+                        searchNotes(paginationState.searchKeyword);
+                    } else {
+                        loadNotes();
+                    }
+                })
+                .catch(error => {
+                    showMessage('错误: ' + error.message, 'error');
+                })
+                .finally(() => {
+                    submitBtn.textContent = originalText;
+                    submitBtn.disabled = false;
+                });
+            }
+            
+            // 显示消息
+            function showMessage(message, type) {
+                messageDiv.innerHTML = `
+                    <div class="alert alert-${type}">
+                        ${message}
+                    </div>
+                `;
+                
+                setTimeout(() => {
+                    messageDiv.innerHTML = '';
+                }, 3000);
+            }
+            
+            // 查看笔记详情（兼容 create_at / created_at，使用PostgREST高亮）
+            window.viewNote = function(id) {
+                fetchWithRetry(`${API_BASE_URL}/${API_TABLE}?id=eq.${id}`)
+                    .then(response => {
+                        if (!response.ok) {
+                            throw new Error('获取笔记详情失败');
+                        }
+                        return response.json();
+                    })
+                    .then(notes => {
+                        if (notes.length > 0) {
+                            const note = notes[0];
+                            let content = note.content || '';
+                            
+                            // 如果当前是搜索状态，使用PostgREST高亮显示关键词
+                            if (paginationState.isSearching && paginationState.searchKeyword) {
+                                content = highlightTextWithPostgREST(content, paginationState.searchKeyword);
+                            }
+                            
+                            const createdTs = note.create_at || note.created_at;
+                            const createdDate = createdTs ? new Date(createdTs).toLocaleString() : '-';
+                            
+                            modalTitle.textContent = note.title || '-';
+                            modalId.textContent = `ID: ${note.id}`;
+                            modalDate.textContent = `创建时间: ${createdDate}`;
+                            modalContent.innerHTML = content;
+                            viewModal.style.display = 'flex';
+                        }
+                    })
+                    .catch(error => {
+                        showMessage('错误: ' + error.message, 'error');
+                    });
+            };
+            
+            // 编辑笔记（优化版，清理缓存）
+            window.editNote = function(id) {
+                const newTitle = prompt('请输入新的标题:');
+                if (newTitle) {
+                    const newContent = prompt('请输入新的内容:');
+                    if (newContent !== null) {
+                        fetchWithRetry(`${API_BASE_URL}/${API_TABLE}?id=eq.${id}`, {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({ 
+                                title: newTitle,
+                                content: newContent
+                            })
+                        })
+                        .then(response => {
+                            if (!response.ok) {
+                                throw new Error('更新笔记失败');
+                            }
+                            showMessage('笔记更新成功!', 'success');
+                            
+                            // 清理相关缓存
+                            for (const [key] of cache) {
+                                if (key.includes(API_TABLE)) {
+                                    cache.delete(key);
+                                }
+                            }
+                            
+                            // 重新加载数据
+                            if (paginationState.isSearching) {
+                                searchNotes(paginationState.searchKeyword);
+                            } else {
+                                loadNotes();
+                            }
+                        })
+                        .catch(error => {
+                            showMessage('错误: ' + error.message, 'error');
+                        });
+                    }
+                }
+            };
+            
+            // 删除笔记（优化版，清理缓存）
+            window.deleteNote = function(id) {
+                if (confirm('确定要删除这个笔记吗？')) {
+                    fetchWithRetry(`${API_BASE_URL}/${API_TABLE}?id=eq.${id}`, {
+                        method: 'DELETE'
+                    })
+                    .then(response => {
+                        if (!response.ok) {
+                            throw new Error('删除笔记失败');
+                        }
+                        showMessage('笔记删除成功!', 'success');
+                        
+                        // 清理相关缓存
+                        for (const [key] of cache) {
+                            if (key.includes(API_TABLE)) {
+                                cache.delete(key);
+                            }
+                        }
+                        
+                        // 重新加载数据
+                        if (paginationState.isSearching) {
+                            searchNotes(paginationState.searchKeyword);
+                        } else {
+                            loadNotes();
+                        }
+                    })
+                    .catch(error => {
+                        showMessage('错误: ' + error.message, 'error');
+                    });
+                }
+            };
+        });
+    </script>
+    </body>
+    </html>
+
