@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PostgREST 笔记管理系统 - 优化版</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #4361ee;
+            --secondary: #3a0ca3;
+            --success: #4cc9f0;
+            --danger: #f72585;
+            --warning: #f8961e;
+            --light: #f8f9fa;
+            --dark: #212529;
+            --gray: #6c757d;
+            --border: #dee2e6;
+            --highlight: #ff5252;
+        }
+        
+        /* 常规字号体系（加强版，适配反向代理/站点全局样式覆盖）*/
+        html { font-size: 14px !important; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background-color: #f5f7fb;
+            color: var(--dark) !important;
+            line-height: 1.6 !important;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        
+        h1 { font-size: 1.5rem !important; font-weight: 600 !important; }
+        h2 { font-size: 1.125rem !important; font-weight: 600 !important; }
+        .card-title { font-size: 1.125rem !important; }
+        
+        table th, table td { font-size: 0.95rem !important; }
+        .search-results-info { font-size: 0.95rem !important; }
+        .status { font-size: 0.95rem !important; }
+        
+        .btn { font-size: 0.95rem !important; padding: 0.5rem 1rem !important; }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        header {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: white;
+            padding: 2rem 0;
+            text-align: center;
+            margin-bottom: 2rem;
+            border-radius: 0 0 10px 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        
+        header h1 {
+            margin-bottom: 0.5rem;
+            font-size: 2.5rem;
+        }
+        
+        header p {
+            opacity: 0.9;
+            font-size: 1.1rem;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        
+        .card-title {
+            font-size: 1.5rem;
+            margin-bottom: 1.5rem;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .form-group {
+            margin-bottom: 1.2rem;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+        }
+        
+        input, textarea, select {
+            width: 100%;
+            padding: 0.75rem;
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            font-size: 0.95rem !important;
+        }
+        
+        textarea {
+            min-height: 120px;
+            resize: vertical;
+        }
+        
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(67, 97, 238, 0.2);
+        }
+        
+        .btn {
+            display: inline-block;
+            padding: 0.75rem 1.5rem;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+        
+        .btn:hover {
+            background-color: var(--secondary);
+            transform: translateY(-2px);
+        }
+        
+        .btn:disabled {
+            background-color: var(--gray);
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-danger {
+            background-color: var(--danger);
+        }
+        
+        .btn-danger:hover {
+            background-color: #d1146a;
+        }
+        
+        .btn-success {
+            background-color: var(--success);
+        }
+        
+        .btn-success:hover {
+            background-color: #3ab3d6;
+        }
+        
+        .btn-warning {
+            background-color: var(--warning);
+        }
+        
+        .btn-warning:hover {
+            background-color: #e4850c;
+        }
+        
+        .btn-outline {
+            background-color: transparent;
+            border: 1px solid var(--primary);
+            color: var(--primary);
+        }
+        
+        .btn-outline:hover {
+            background-color: var(--primary);
+            color: white;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+            table-layout: fixed; /* 防止前面列内容把操作列挤偏 */
+        }
+        
+        /* 固定操作列宽度并靠右 */
+        #notesTable th:nth-child(5),
+        #notesTable td:nth-child(5) {
+            width: 160px;
+            text-align: right; /* 操作列靠右对齐 */
+            vertical-align: middle;
+        }
+        
+        /* 内容列长文换行，防止溢出覆盖操作列 */
+        #notesTable td:nth-child(3) {
+            word-break: break-word;
+            overflow: hidden;
+        }
+        
+        th, td {
+            padding: 1rem;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+            vertical-align: middle; /* 行内元素垂直居中 */
+        }
+        
+        th {
+            background-color: #f1f5fd;
+            font-weight: 600;
+        }
+        
+        tr:hover {
+            background-color: #f8faff;
+        }
+        
+        /* 修复后的 CSS 样式 */
+        .actions {
+            display: flex;
+            justify-content: center; /* 水平居中对齐 */
+            align-items: center; /* 垂直居中对齐 */
+            gap: 0.5rem;
+            padding: 0.25rem 0; /* 减少多余内边距，避免行高影响 */
+        }
+        
+        .action-btn {
+            width: 32px; /* 常规中号按钮 */
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%; /* 圆形按钮 */
+            cursor: pointer;
+            border: none;
+            color: white;
+            transition: all 0.2s ease; /* 更快过渡更灵敏 */
+            padding: 0 !important; /* 移除默认内边距，保证图标居中 */
+            line-height: 32px !important; /* 保证垂直居中稳定 */
+            will-change: transform; /* GPU 优化 */
+        }
+        
+        .action-btn:hover {
+            transform: scale(1.1); /* 悬停时放大效果 */
+        }
+
+        .action-btn i {
+            font-size: 14px !important; /* 常规图标字号 */
+            line-height: 1; /* 避免行高影响垂直居中 */
+            pointer-events: none; /* 点击更稳定 */
+        }
+
+        td.actions {
+            white-space: nowrap;
+            padding: 0.25rem 0;       /* 行内紧凑 */
+            min-width: 160px;
+        }
+
+        /* 由内部包裹元素负责排列，避免改变 table-cell 行为 */
+        .actions-wrap {
+            display: inline-grid;
+            grid-auto-flow: column;
+            grid-auto-columns: max-content;
+            justify-content: end;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* 防止外部 CSS 意外覆盖为纵向布局 */
+        .actions-wrap .action-btn { display: inline-flex; }
+        
+        /* 深色模式支持 */
+        @media (prefers-color-scheme: dark) {
+            body { background-color: #0f1115; color: #e6e6e6; }
+            .card { background: #171a21; box-shadow: none; }
+            th { background-color: #1f2430; }
+            td, th { border-bottom-color: #2a2f3a; }
+            .search-results-info { background-color: #1f2430; }
+            .btn-outline { color: var(--light); border-color: var(--light); }
+        }
+
+        /* 低动态效果偏好 */
+        @media (prefers-reduced-motion: reduce) {
+            * { animation: none !important; transition: none !important; }
+        }
+
+        .edit-btn {
+            background-color: var(--success);
+        }
+        
+        .delete-btn {
+            background-color: var(--danger);
+        }
+        
+        .view-btn {
+            background-color: var(--primary);
+        }
+        
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 1s ease-in-out infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .alert {
+            padding: 1rem;
+            border-radius: 5px;
+            margin-bottom: 1rem;
+            opacity: 0;
+            transform: translateY(-10px);
+            animation: fadeIn 0.5s forwards;
+        }
+
+        @keyframes fadeIn {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .alert-success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .alert-error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem;
+            border-radius: 5px;
+            font-size: 0.9rem;
+            margin-top: 1rem;
+        }
+        
+        .status-online {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        
+        .status-offline {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        
+        .search-container {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 1.5rem;
+        }
+        
+        .search-input {
+            flex: 1;
+        }
+        
+        .note-content {
+            white-space: pre-wrap;
+            line-height: 1.6;
+            word-break: break-word;
+        }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            animation: fadeInModal 0.3s ease;
+        }
+
+        @keyframes fadeInModal {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        
+        .modal-content {
+            background-color: white;
+            padding: 2rem;
+            border-radius: 10px;
+            width: 90%;
+            max-width: 600px;
+            max-height: 80vh;
+            overflow-y: auto;
+            transform: scale(0.95);
+            animation: scaleUpModal 0.3s ease forwards;
+        }
+
+        @keyframes scaleUpModal {
+            from { transform: scale(0.95); }
+            to { transform: scale(1); }
+        }
+        
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        
+        .close-btn {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--gray);
+            transition: color 0.2s;
+        }
+        
+        .close-btn:hover {
+            color: var(--dark);
+        }
+
+        .note-meta {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 1rem;
+            color: var(--gray);
+            font-size: 0.9rem;
+        }
+        
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-top: 2rem;
+            gap: 0.5rem;
+        }
+        
+        .page-info {
+            margin: 0 1rem;
+            font-size: 0.95rem !important;
+            color: var(--gray);
+        }
+        
+        .page-btn {
+            min-width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 0.5rem;
+        }
+        
+        .page-input {
+            width: 60px;
+            text-align: center;
+            margin: 0 0.5rem;
+        }
+        
+        .page-size-selector {
+            display: flex;
+            align-items: center;
+            margin-left: 1rem;
+            gap: 0.5rem;
+        }
+        
+        .search-results-info {
+            background-color: #e9ecef;
+            padding: 0.75rem 1rem;
+            border-radius: 5px;
+            margin-bottom: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .highlight {
+            background-color: rgba(255, 82, 82, 0.2);
+            color: var(--highlight);
+            font-weight: 600;
+            padding: 0 2px;
+            border-radius: 2px;
+        }
+        
+        @media (max-width: 768px) {
+            .container {
+                padding: 10px;
+            }
+            
+            th, td {
+                padding: 0.5rem;
+            }
+            
+            .actions {
+                /* 修复后保持水平 */
+                flex-direction: row; 
+            }
+            
+            .search-container {
+                flex-direction: column;
+            }
+            
+            .pagination {
+                flex-wrap: wrap;
+            }
+            
+            .search-results-info {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 0.5rem;
+            }
+        }
+    </style>
+    </head>
+    <body>
+        <header>
+            <div class="container">
+                <h1><i class="fas fa-note-sticky"></i> PostgREST 笔记管理系统</h1>
+                <p>基于 PostgREST 的前端实现示例 - 优化版</p>
+            </div>
+        </header>
+        
+        <div class="container">
+            <div class="card">
+                <h2 class="card-title"><i class="fas fa-plus-circle"></i> 添加新笔记</h2>
+                <div id="message"></div>
+                <form id="noteForm">
+                    <div class="form-group">
+                        <label for="title">标题</label>
+                        <input type="text" id="title" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="content">内容</label>
+                        <textarea id="content" required></textarea>
+                    </div>
+                    
+                    <button type="submit" class="btn" id="submitBtn">添加笔记</button>
+                </form>
+            </div>
+            
+            <div class="card">
+                <h2 class="card-title"><i class="fas fa-search"></i> 搜索笔记</h2>
+                <div class="search-container">
+                    <input type="text" id="searchInput" class="search-input" placeholder="输入关键词搜索标题和内容...">
+                    <button class="btn btn-success" id="searchBtn">搜索</button>
+                    <button class="btn btn-warning" id="resetBtn">重置</button>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h2 class="card-title"><i class="fas fa-note-sticky"></i> 笔记列表</h2>
+                <div class="status" id="apiStatus">
+                    <i class="fas fa-circle-notch"></i>
+                    <span>检查 API 连接状态...</span>
+                </div>
+                
+                <div id="searchResultsInfo" class="search-results-info" style="display: none;">
+                    <div id="resultsCount">找到 0 条匹配的笔记</div>
+                    <div id="currentView">显示 0-0 条</div>
+                </div>
+                
+                <div id="loading" class="status">
+                    <div class="loading"></div>
+                    <span>正在加载笔记数据...</span>
+                </div>
+                <table id="notesTable" style="display: none;">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>标题</th>
+                            <th>内容预览</th>
+                            <th>创建时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="notesList">
+                    </tbody>
+                </table>
+                
+                <div class="pagination" id="pagination" style="display: none;">
+                    <button class="btn btn-outline page-btn" id="firstPage">首页</button>
+                    <button class="btn btn-outline page-btn" id="prevPage">上一页</button>
+                    
+                    <span class="page-info" id="pageInfo">第 1 页 / 共 1 页</span>
+                    
+                    <button class="btn btn-outline page-btn" id="nextPage">下一页</button>
+                    <button class="btn btn-outline page-btn" id="lastPage">尾页</button>
+                    
+                    <div class="page-size-selector">
+                        <span>每页显示:</span>
+                        <select id="pageSize">
+                            <option value="5">5</option>
+                            <option value="10" selected>10</option>
+                            <option value="20">20</option>
+                            <option value="50">50</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <span>跳转到:</span>
+                        <input type="number" id="pageJump" class="page-input" min="1" value="1">
+                        <button class="btn btn-outline page-btn" id="jumpBtn">跳转</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal" id="viewModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3 id="modalTitle"></h3>
+                    <button class="close-btn" data-modal-close="viewModal">&times;</button>
+                </div>
+                <div class="note-meta">
+                    <span id="modalId"></span>
+                    <span id="modalDate"></span>
+                </div>
+                <div class="note-content" id="modalContent"></div>
+            </div>
+        </div>
+
+        <div class="modal" id="actionModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3 id="actionModalTitle"></h3>
+                    <button class="close-btn" data-modal-close="actionModal">&times;</button>
+                </div>
+                <div id="actionModalBody"></div>
+                <div id="actionModalFooter" style="text-align: right; margin-top: 1.5rem; display: flex; gap: 10px; justify-content: flex-end;"></div>
+            </div>
+        </div>
+
+
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                // --- CONFIGURATION ---
+                const API_BASE_URL = atob('aHR0cDovLzQ3LjEwOS4xNDQuMTc1OjMwMDA='); 
+                const API_TABLE = 'notes';
+                const DEBOUNCE_DELAY = 300;
+                const CACHE_DURATION = 30000;
+                const MAX_RETRIES = 3;
+
+                // --- STATE MANAGEMENT ---
+                let state = {
+                    currentPage: 1,
+                    pageSize: 10,
+                    totalCount: 0,
+                    totalPages: 1,
+                    isSearching: false,
+                    searchKeyword: '',
+                    isLoading: false,
+                    cache: new Map()
+                };
+
+                // --- DOM ELEMENTS ---
+                const ui = {
+                    noteForm: document.getElementById('noteForm'),
+                    notesList: document.getElementById('notesList'),
+                    notesTable: document.getElementById('notesTable'),
+                    loading: document.getElementById('loading'),
+                    message: document.getElementById('message'),
+                    apiStatus: document.getElementById('apiStatus'),
+                    searchInput: document.getElementById('searchInput'),
+                    searchBtn: document.getElementById('searchBtn'),
+                    resetBtn: document.getElementById('resetBtn'),
+                    pagination: document.getElementById('pagination'),
+                    searchResultsInfo: document.getElementById('searchResultsInfo'),
+                    resultsCount: document.getElementById('resultsCount'),
+                    currentView: document.getElementById('currentView'),
+                    firstPageBtn: document.getElementById('firstPage'),
+                    prevPageBtn: document.getElementById('prevPage'),
+                    nextPageBtn: document.getElementById('nextPage'),
+                    lastPageBtn: document.getElementById('lastPage'),
+                    pageInfo: document.getElementById('pageInfo'),
+                    pageSizeSelect: document.getElementById('pageSize'),
+                    pageJumpInput: document.getElementById('pageJump'),
+                    jumpBtn: document.getElementById('jumpBtn'),
+                    modals: {
+                        view: document.getElementById('viewModal'),
+                        action: document.getElementById('actionModal')
+                    },
+                    modalContents: {
+                        viewTitle: document.getElementById('modalTitle'),
+                        viewId: document.getElementById('modalId'),
+                        viewDate: document.getElementById('modalDate'),
+                        viewContent: document.getElementById('modalContent'),
+                        actionTitle: document.getElementById('actionModalTitle'),
+                        actionBody: document.getElementById('actionModalBody'),
+                        actionFooter: document.getElementById('actionModalFooter')
+                    }
+                };
+
+                // 为表格添加 colgroup 固定列宽，避免列错位
+                (function ensureColGroup() {
+                    if (!ui.notesTable) return;
+                    const build = () => {
+                        const old = ui.notesTable.querySelector('colgroup');
+                        if (old) old.remove();
+                        const colgroup = document.createElement('colgroup');
+                        // 百分比更稳定：ID 8%, 标题 36%, 内容 36%, 创建时间 12%, 操作 8%
+                        const cols = ['8%', '36%', '36%', '12%', '8%'];
+                        cols.forEach(w => {
+                            const col = document.createElement('col');
+                            col.style.width = w;
+                            colgroup.appendChild(col);
+                        });
+                        ui.notesTable.insertBefore(colgroup, ui.notesTable.firstChild);
+                    };
+                    build();
+                    window.addEventListener('resize', build);
+                })();
+
+                // --- UTILITY FUNCTIONS ---
+                const debounce = (func, wait) => {
+                    let timeout;
+                    return (...args) => {
+                        clearTimeout(timeout);
+                        timeout = setTimeout(() => func.apply(this, args), wait);
+                    };
+                };
+
+                const fetchWithRetry = async (url, options = {}, retries = MAX_RETRIES) => {
+                    try {
+                        const response = await fetch(url, options);
+                        if (!response.ok && retries > 0) throw new Error(`HTTP ${response.status}`);
+                        return response;
+                    } catch (error) {
+                        if (retries > 0) {
+                            await new Promise(resolve => setTimeout(resolve, 1000));
+                            return fetchWithRetry(url, options, retries - 1);
+                        }
+                        throw error;
+                    }
+                };
+
+                // 安全转义（防 XSS）
+                const escapeHTML = (text) => {
+                    if (text == null) return '';
+                    return String(text).replace(/[&<>"']/g, (ch) => ({
+                        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
+                    }[ch]));
+                };
+
+                // 多关键词安全高亮：先转义，再用正则包裹关键词
+                const highlightSafe = (text, keywords) => {
+                    const escaped = escapeHTML(text || '');
+                    if (!keywords || keywords.length === 0) return escaped;
+                    return keywords.reduce((acc, k) => {
+                        if (!k) return acc;
+                        const re = new RegExp(`(${k.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')})`, 'gi');
+                        return acc.replace(re, '<span class="highlight">$1</span>');
+                    }, escaped);
+                };
+                
+                // --- CACHE FUNCTIONS ---
+                const getCacheKey = (parts) => parts.join('_');
+                const getCached = (key) => {
+                    const cached = state.cache.get(key);
+                    if (cached && Date.now() - cached.timestamp < CACHE_DURATION) return cached.data;
+                    state.cache.delete(key);
+                    return null;
+                };
+                const setCached = (key, data) => state.cache.set(key, { data, timestamp: Date.now() });
+
+                // --- UI FUNCTIONS ---
+                const showLoading = (show, message = '正在加载笔记数据...') => {
+                    state.isLoading = show;
+                    if (show) {
+                        ui.loading.innerHTML = `<div class="loading"></div> <span>${message}</span>`;
+                        ui.loading.style.display = 'flex';
+                        ui.notesTable.style.display = 'none';
+                        ui.pagination.style.display = 'none';
+                    } else {
+                        ui.loading.style.display = 'none';
+                        ui.notesTable.style.display = 'table';
+                        ui.pagination.style.display = 'flex';
+                    }
+                };
+
+                const showMessage = (message, type) => {
+                    ui.message.innerHTML = `<div class="alert alert-${type}">${message}</div>`;
+                    setTimeout(() => ui.message.innerHTML = '', 4000);
+                };
+
+                const openModal = (modalId) => {
+                    ui.modals[modalId].style.display = 'flex';
+                };
+
+                const closeModal = (modalId) => {
+                    ui.modals[modalId].style.display = 'none';
+                };
+
+                // --- API & DATA FUNCTIONS ---
+                const checkApiStatus = async () => {
+                    try {
+                        const response = await fetchWithRetry(API_BASE_URL);
+                        if (response && response.ok) {
+                            ui.apiStatus.innerHTML = '<i class="fas fa-check-circle"></i> <span>API 连接正常</span>';
+                            ui.apiStatus.className = 'status status-online';
+                        } else {
+                            ui.apiStatus.innerHTML = `<i class="fas fa-exclamation-circle"></i> <span>API 连接失败: HTTP ${response ? response.status : '未知'}</span>`;
+                            ui.apiStatus.className = 'status status-offline';
+                        }
+                    } catch (error) {
+                        ui.apiStatus.innerHTML = `<i class="fas fa-exclamation-circle"></i> <span>API 连接失败: ${error.message}</span>`;
+                        ui.apiStatus.className = 'status status-offline';
+                    }
+                };
+
+                const loadNotes = async () => {
+                    if (state.isLoading) return;
+                    showLoading(true);
+                    // 进入列表模式时，确保隐藏搜索结果提示
+                    if (!state.isSearching) ui.searchResultsInfo.style.display = 'none';
+
+                    const offset = (state.currentPage - 1) * state.pageSize;
+                    const url = `${API_BASE_URL}/${API_TABLE}?select=*&order=id.asc`;
+                    
+                    try {
+                        const response = await fetchWithRetry(url, {
+                            headers: {
+                                'Range-Unit': 'items',
+                                'Range': `${offset}-${offset + state.pageSize - 1}`,
+                                'Prefer': 'count=exact'
+                            }
+                        });
+                        const contentRange = response.headers.get('Content-Range');
+                        const notes = await response.json();
+                        
+                        updatePaginationFromHeaders(contentRange);
+                        renderNotes(notes);
+                        // 渲染完成，若非搜索态则继续隐藏提示
+                        if (!state.isSearching) ui.searchResultsInfo.style.display = 'none';
+                    } catch (error) {
+                        showMessage(`加载笔记失败: ${error.message}`, 'error');
+                    } finally {
+                        showLoading(false);
+                    }
+                };
+
+                const searchNotes = async (keyword, silent = false) => {
+                    if (state.isLoading) return;
+                    if (!silent) showLoading(true, `正在搜索 "${keyword}"...`);
+
+                    const keywords = keyword.split(/\s+/).filter(Boolean).map(k => k.toLowerCase());
+
+                    try {
+                        // 优先 RPC
+                        let response = await fetchWithRetry(`${API_BASE_URL}/rpc/search_content_title`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ keyword })
+                        });
+
+                        // 若无 RPC，则用 ILIKE 兜底（先以第一个关键词筛选，其他词前端 AND）
+                        if (!response.ok && (response.status === 404 || response.status === 405)) {
+                            const first = encodeURIComponent(`%${keywords[0] || ''}%`);
+                            const orParam = `or=(title.ilike.${first},content.ilike.${first})`;
+                            response = await fetchWithRetry(`${API_BASE_URL}/${API_TABLE}?${orParam}&order=id.asc`, { method: 'GET' });
+                        }
+
+                        if (!response.ok) {
+                            throw new Error(`HTTP ${response.status}`);
+                        }
+
+                        const allNotes = await response.json();
+                        const filtered = keywords.length === 0 ? allNotes : allNotes.filter(n => {
+                            const hay = `${n.title || ''}\n${n.content || ''}`.toLowerCase();
+                            return keywords.every(k => hay.includes(k));
+                        });
+
+                        state.totalCount = filtered.length;
+                        state.totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
+
+                        const offset = (state.currentPage - 1) * state.pageSize;
+                        const paginatedNotes = filtered.slice(offset, offset + state.pageSize);
+
+                        renderNotes(paginatedNotes);
+                        updatePaginationUI();
+                        showSearchResultsInfo();
+                    } catch (error) {
+                        showMessage(`搜索失败: ${error.message}`, 'error');
+                    } finally {
+                        if (!silent) showLoading(false);
+                    }
+                };
+                
+                const addNote = async () => {
+                    const title = document.getElementById('title').value;
+                    const content = document.getElementById('content').value;
+                    if (!title || !content) {
+                        showMessage('标题和内容不能为空', 'error');
+                        return;
+                    }
+                    
+                    ui.noteForm.querySelector('button').disabled = true;
+                    
+                    try {
+                        await fetchWithRetry(`${API_BASE_URL}/${API_TABLE}`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+                            body: JSON.stringify({ title, content })
+                        });
+                        showMessage('笔记添加成功!', 'success');
+                        ui.noteForm.reset();
+                        state.cache.clear();
+                        await (state.isSearching ? searchNotes(state.searchKeyword) : loadNotes());
+                    } catch (error) {
+                        showMessage(`添加失败: ${error.message}`, 'error');
+                    } finally {
+                        ui.noteForm.querySelector('button').disabled = false;
+                    }
+                };
+                
+                // --- RENDER & PAGINATION FUNCTIONS ---
+                const renderNotes = (notes) => {
+                    const buildActionsCell = (id) => {
+                        const td = document.createElement('td');
+                        td.className = 'actions';
+                        const wrap = document.createElement('div');
+                        wrap.className = 'actions-wrap';
+                        const mkBtn = (cls, title, icon) => {
+                            const b = document.createElement('button');
+                            b.className = `action-btn ${cls}`;
+                            b.setAttribute('data-id', id);
+                            b.setAttribute('title', title);
+                            const i = document.createElement('i');
+                            i.className = `fas fa-${icon}`;
+                            i.setAttribute('aria-hidden', 'true');
+                            b.appendChild(i);
+                            return b;
+                        };
+                        wrap.appendChild(mkBtn('view-btn', '查看', 'eye'));
+                        wrap.appendChild(mkBtn('edit-btn', '编辑', 'pen-to-square'));
+                        wrap.appendChild(mkBtn('delete-btn', '删除', 'trash'));
+                        td.appendChild(wrap);
+                        return td;
+                    };
+
+                    const doRender = () => {
+                        const fragment = document.createDocumentFragment();
+                        ui.notesList.innerHTML = '';
+                        if (notes.length === 0) {
+                            const trEmpty = document.createElement('tr');
+                            const tdEmpty = document.createElement('td');
+                            tdEmpty.colSpan = 5;
+                            tdEmpty.style.textAlign = 'center';
+                            tdEmpty.textContent = '没有找到笔记。';
+                            trEmpty.appendChild(tdEmpty);
+                            ui.notesList.appendChild(trEmpty);
+                            return;
+                        }
+
+                        const keywords = (state.isSearching && state.searchKeyword)
+                            ? state.searchKeyword.split(/\s+/).filter(Boolean)
+                            : null;
+
+                        for (let i = 0; i < notes.length; i++) {
+                            const note = notes[i];
+                            const tr = document.createElement('tr');
+
+                            // 1) ID
+                            const tdId = document.createElement('td');
+                            tdId.textContent = note.id;
+                            tr.appendChild(tdId);
+
+                            // 2) 标题（允许高亮 HTML）
+                            const tdTitle = document.createElement('td');
+                            const safeTitleHtml = keywords && keywords.length
+                                ? highlightSafe(note.title || '-', keywords)
+                                : escapeHTML(note.title || '-');
+                            tdTitle.innerHTML = safeTitleHtml;
+                            tr.appendChild(tdTitle);
+
+                            // 3) 内容预览（先截断明文，再高亮/转义）
+                            const tdPreview = document.createElement('td');
+                            const rawContent = note.content || '';
+                            const previewPlain = rawContent.length > 50 ? rawContent.slice(0, 50) + '...' : rawContent;
+                            const safePreviewHtml = keywords && keywords.length
+                                ? highlightSafe(previewPlain, keywords)
+                                : escapeHTML(previewPlain);
+                            tdPreview.innerHTML = safePreviewHtml;
+                            tr.appendChild(tdPreview);
+
+                            // 4) 创建时间
+                            const tdDate = document.createElement('td');
+                            const createdTs = note.create_at || note.created_at;
+                            tdDate.textContent = createdTs ? new Date(createdTs).toLocaleString() : '-';
+                            tr.appendChild(tdDate);
+
+                            // 5) 操作
+                            tr.appendChild(buildActionsCell(note.id));
+
+                            fragment.appendChild(tr);
+                        }
+                        ui.notesList.appendChild(fragment);
+                    };
+                    if ('requestAnimationFrame' in window) requestAnimationFrame(doRender); else doRender();
+                };
+                
+                const updatePaginationFromHeaders = (contentRange) => {
+                    if (contentRange) {
+                        const total = contentRange.split('/')[1];
+                        if (total && !isNaN(total)) {
+                            state.totalCount = parseInt(total);
+                            state.totalPages = Math.max(1, Math.ceil(state.totalCount / state.pageSize));
+                        }
+                    }
+                    updatePaginationUI();
+                };
+
+                const updatePaginationUI = () => {
+                    ui.pageInfo.textContent = `第 ${state.currentPage} 页 / 共 ${state.totalPages} 页 (共 ${state.totalCount} 条)`;
+                    ui.pageJumpInput.value = state.currentPage;
+                    ui.pageJumpInput.max = state.totalPages;
+                    
+                    ui.firstPageBtn.disabled = state.currentPage === 1;
+                    ui.prevPageBtn.disabled = state.currentPage === 1;
+                    ui.nextPageBtn.disabled = state.currentPage === state.totalPages;
+                    ui.lastPageBtn.disabled = state.currentPage === state.totalPages;
+                };
+
+                const showSearchResultsInfo = () => {
+                    if (!state.isSearching || !state.searchKeyword) {
+                        ui.searchResultsInfo.style.display = 'none';
+                        return;
+                    }
+                    const start = (state.currentPage - 1) * state.pageSize + 1;
+                    const end = Math.min(start + state.pageSize - 1, state.totalCount);
+                    ui.resultsCount.textContent = `为 "${state.searchKeyword}" 找到 ${state.totalCount} 条笔记`;
+                    ui.currentView.textContent = `显示 ${start}-${end}`;
+                    ui.searchResultsInfo.style.display = 'flex';
+                };
+
+                const goToPage = (page) => {
+                    if (page < 1 || page > state.totalPages || page === state.currentPage) return;
+                    state.currentPage = page;
+                    state.isSearching ? searchNotes(state.searchKeyword) : loadNotes();
+                };
+                
+                // --- MODAL ACTION HANDLERS ---
+                const handleViewNote = async (id) => {
+                    try {
+                        const response = await fetchWithRetry(`${API_BASE_URL}/${API_TABLE}?id=eq.${id}`);
+                        const notes = await response.json();
+                        if (notes.length > 0) {
+                            const note = notes[0];
+                            ui.modalContents.viewTitle.textContent = note.title || '-';
+                            ui.modalContents.viewId.textContent = `ID: ${note.id}`;
+                            const createdTs = note.create_at || note.created_at;
+                            ui.modalContents.viewDate.textContent = `创建于: ${createdTs ? new Date(createdTs).toLocaleString() : '-'}`;
+
+                            const keywords = (state.isSearching && state.searchKeyword)
+                                ? state.searchKeyword.split(/\s+/).filter(Boolean)
+                                : null;
+
+                            ui.modalContents.viewContent.innerHTML = keywords && keywords.length
+                                ? highlightSafe(note.content || '', keywords)
+                                : escapeHTML(note.content || '');
+                            openModal('view');
+                        }
+                    } catch (error) {
+                        showMessage(`获取笔记详情失败: ${error.message}`, 'error');
+                    }
+                };
+                
+                const handleEditNote = async (id) => {
+                    try {
+                        const response = await fetchWithRetry(`${API_BASE_URL}/${API_TABLE}?id=eq.${id}`);
+                        const notes = await response.json();
+                        if (notes.length > 0) {
+                            const note = notes[0];
+                            ui.modalContents.actionTitle.textContent = '编辑笔记';
+
+                            // 清空容器
+                            ui.modalContents.actionBody.innerHTML = '';
+                            ui.modalContents.actionFooter.innerHTML = '';
+
+                            // 动态创建表单
+                            const form = document.createElement('form');
+                            form.id = 'editNoteForm';
+
+                            // 标题
+                            const fgTitle = document.createElement('div');
+                            fgTitle.className = 'form-group';
+                            const labelTitle = document.createElement('label');
+                            labelTitle.setAttribute('for', 'editTitle');
+                            labelTitle.textContent = '标题';
+                            const inputTitle = document.createElement('input');
+                            inputTitle.type = 'text';
+                            inputTitle.id = 'editTitle';
+                            inputTitle.required = true;
+                            inputTitle.value = note.title || '';
+                            fgTitle.appendChild(labelTitle);
+                            fgTitle.appendChild(inputTitle);
+
+                            // 内容
+                            const fgContent = document.createElement('div');
+                            fgContent.className = 'form-group';
+                            const labelContent = document.createElement('label');
+                            labelContent.setAttribute('for', 'editContent');
+                            labelContent.textContent = '内容';
+                            const textareaContent = document.createElement('textarea');
+                            textareaContent.id = 'editContent';
+                            textareaContent.required = true;
+                            textareaContent.style.minHeight = '200px';
+                            textareaContent.value = note.content || '';
+                            fgContent.appendChild(labelContent);
+                            fgContent.appendChild(textareaContent);
+
+                            form.appendChild(fgTitle);
+                            form.appendChild(fgContent);
+                            ui.modalContents.actionBody.appendChild(form);
+
+                            // 底部按钮
+                            const cancelBtn = document.createElement('button');
+                            cancelBtn.className = 'btn btn-outline';
+                            cancelBtn.setAttribute('data-modal-close', 'actionModal');
+                            cancelBtn.textContent = '取消';
+
+                            const saveBtn = document.createElement('button');
+                            saveBtn.className = 'btn';
+                            saveBtn.id = 'saveEditBtn';
+                            saveBtn.textContent = '保存';
+
+                            ui.modalContents.actionFooter.appendChild(cancelBtn);
+                            ui.modalContents.actionFooter.appendChild(saveBtn);
+
+                            // 保存事件
+                            saveBtn.onclick = async () => {
+                                const updatedNote = {
+                                    title: inputTitle.value,
+                                    content: textareaContent.value
+                                };
+                                try {
+                                    await fetchWithRetry(`${API_BASE_URL}/${API_TABLE}?id=eq.${id}`, {
+                                        method: 'PATCH',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify(updatedNote)
+                                    });
+                                    showMessage('笔记更新成功!', 'success');
+                                    state.cache.clear();
+                                    await (state.isSearching ? searchNotes(state.searchKeyword) : loadNotes());
+                                    closeModal('action');
+                                } catch (error) {
+                                    showMessage(`更新失败: ${error.message}`, 'error');
+                                }
+                            };
+                            openModal('action');
+                        }
+                    } catch (error) {
+                        showMessage(`加载笔记失败: ${error.message}`, 'error');
+                    }
+                };
+
+                const handleDeleteNote = (id) => {
+                    ui.modalContents.actionTitle.textContent = '确认删除';
+                    ui.modalContents.actionBody.innerHTML = `<p>您确定要删除这篇笔记 (ID: ${escapeHTML(id)}) 吗？此操作无法撤销。</p>`;
+                    ui.modalContents.actionFooter.innerHTML = `
+                        <button class="btn btn-outline" data-modal-close="actionModal">取消</button>
+                        <button class="btn btn-danger" id="confirmDeleteBtn">删除</button>
+                    `;
+                    
+                    document.getElementById('confirmDeleteBtn').onclick = async () => {
+                        try {
+                            await fetchWithRetry(`${API_BASE_URL}/${API_TABLE}?id=eq.${id}`, { method: 'DELETE' });
+                            showMessage('笔记已删除!', 'success');
+                            state.cache.clear();
+                            await (state.isSearching ? searchNotes(state.searchKeyword) : loadNotes());
+                            closeModal('action');
+                        } catch (error) {
+                            showMessage(`删除失败: ${error.message}`, 'error');
+                        }
+                    };
+                    openModal('action');
+                };
+
+
+                // --- EVENT LISTENERS ---
+                const debouncedSearch = debounce((keyword) => {
+                    state.isSearching = !!keyword;
+                    state.searchKeyword = keyword;
+                    state.currentPage = 1;
+                    // 输入时不显示加载遮罩，避免闪烁
+                    if (state.isSearching) {
+                        searchNotes(keyword, true);
+                    } else {
+                        ui.searchResultsInfo.style.display = 'none';
+                        loadNotes();
+                    }
+                }, DEBOUNCE_DELAY);
+                
+                ui.noteForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    addNote();
+                });
+
+                ui.searchInput.addEventListener('input', () => {
+                    const keyword = ui.searchInput.value.trim();
+                    // 允许单字关键词，直接触发防抖搜索
+                    debouncedSearch(keyword);
+                });
+
+                ui.searchBtn.addEventListener('click', () => {
+                    const keyword = ui.searchInput.value.trim();
+                    if (!keyword) {
+                        state.isSearching = false;
+                        state.searchKeyword = '';
+                        loadNotes();
+                    } else {
+                        // 点击搜索按钮时显示加载状态
+                        state.isSearching = true;
+                        state.searchKeyword = keyword;
+                        state.currentPage = 1;
+                        searchNotes(keyword, false);
+                    }
+                });
+                ui.resetBtn.addEventListener('click', () => {
+                    ui.searchInput.value = '';
+                    debouncedSearch('');
+                });
+                
+                // Pagination listeners
+                ui.firstPageBtn.addEventListener('click', () => goToPage(1));
+                ui.prevPageBtn.addEventListener('click', () => goToPage(state.currentPage - 1));
+                ui.nextPageBtn.addEventListener('click', () => goToPage(state.currentPage + 1));
+                ui.lastPageBtn.addEventListener('click', () => goToPage(state.totalPages));
+                ui.pageSizeSelect.addEventListener('change', (e) => {
+                    state.pageSize = parseInt(e.target.value);
+                    state.currentPage = 1;
+                    state.isSearching ? searchNotes(state.searchKeyword) : loadNotes();
+                });
+                ui.jumpBtn.addEventListener('click', () => goToPage(parseInt(ui.pageJumpInput.value)));
+
+                // Modal close listeners（使用事件委托，支持动态生成的“取消/关闭”按钮）
+                document.addEventListener('click', (e) => {
+                    const btn = e.target.closest('[data-modal-close]');
+                    if (!btn) return;
+                    const modalId = btn.dataset.modalClose || '';
+                    const key = modalId.endsWith('Modal') ? modalId.replace('Modal','') : modalId;
+                    if (key && ui.modals[key]) closeModal(key);
+                });
+
+                Object.values(ui.modals).forEach(modal => {
+                    modal.addEventListener('click', (e) => {
+                        if (e.target === modal) closeModal(modal.id.replace('Modal',''));
+                    });
+                });
+
+                // Event delegation for action buttons
+                ui.notesList.addEventListener('click', (e) => {
+                    const target = e.target.closest('button');
+                    if (!target) return;
+                    
+                    const id = target.dataset.id;
+                    if (target.classList.contains('view-btn')) handleViewNote(id);
+                    if (target.classList.contains('edit-btn')) handleEditNote(id);
+                    if (target.classList.contains('delete-btn')) handleDeleteNote(id);
+                });
+                
+                // --- INITIALIZATION ---
+                checkApiStatus();
+                loadNotes();
+            });
+        </script>
+    </body>
+    </html>
